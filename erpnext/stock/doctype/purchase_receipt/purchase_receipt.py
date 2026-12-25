@@ -1209,6 +1209,38 @@ def get_item_account_wise_additional_cost(purchase_document):
 
 
 def split_applicable_charges_by_account(landed_cost_voucher_doc, item):
+	"""The slices of one Landed Cost Item per charge row, so that over the whole voucher every
+	account is credited exactly its charge.
+
+	PPS: the slices are rounded per item, so summed over items an account could be cents off its
+	charge. The last item with charges, over all receipts of the voucher, takes what the others
+	left of each charge row. It is worked out from the voucher alone: a repost gives the same.
+	"""
+	precision = get_field_precision(
+		frappe.get_meta("Landed Cost Item").get_field("applicable_charges"),
+		currency=erpnext.get_company_currency(landed_cost_voucher_doc.company),
+	)
+	rows = split_charges_of_item(landed_cost_voucher_doc, item)
+	charged = [d for d in landed_cost_voucher_doc.items if flt(d.applicable_charges, precision)]
+	if not charged or item.name != charged[-1].name:
+		return rows
+
+	others = [split_charges_of_item(landed_cost_voucher_doc, d) for d in charged[:-1]]
+	rest = [
+		(
+			account.expense_account,
+			flt(flt(account.amount) - sum(slices[idx][1] for slices in others), precision),
+			flt(flt(account.base_amount) - sum(slices[idx][2] for slices in others), precision),
+		)
+		for idx, account in enumerate(landed_cost_voucher_doc.taxes)
+	]
+	# The item's own total comes first: its valuation rate was built from it.
+	if flt(sum(row[2] for row in rest) - flt(item.applicable_charges), precision):
+		return rows
+	return rest
+
+
+def split_charges_of_item(landed_cost_voucher_doc, item):
 	"""Split one Landed Cost Item's reconciled `applicable_charges` across the voucher's
 	charge accounts, preserving the total to the cent.
 
