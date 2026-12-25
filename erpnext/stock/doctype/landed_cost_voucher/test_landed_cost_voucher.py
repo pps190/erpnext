@@ -481,6 +481,11 @@ class TestLandedCostVoucher(FrappeTestCase):
 		# Both charge accounts together carry the whole charge.
 		self.assertEqual(flt(sum(flt(d.credit) for d in rows), 2), 13.22)
 
+		# And each of them exactly its own: 4.41 x 10 / 13.22 rounds to 3.34 three times, so
+		# the last item takes 3.32 of it.
+		for account, charge in (("Expenses Included In Valuation - TCP1", 10), (insurance, 3.22)):
+			self.assertEqual(flt(sum(flt(d.credit) for d in rows if d.account == account), 2), charge)
+
 	def test_gl_entries_follow_manually_distributed_charges(self):
 		"""Under "Distribute Manually" the GL must credit the split the user typed.
 
